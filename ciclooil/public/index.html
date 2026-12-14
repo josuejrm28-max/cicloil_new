@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CiclOil - Gestión</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<style>
+ body{font-family:system-ui,sans-serif;margin:0;background:#f4f5f7;color:#222}
+ header{background:#fff;border-bottom:4px solid #c8102e;padding:10px 24px;display:flex;align-items:center;gap:18px;flex-wrap:wrap;box-shadow:0 2px 6px #0002}header img{height:64px;display:block}header small{color:#555;font-size:14px;border-left:2px solid #ddd;padding-left:18px}
+ main{max-width:1100px;margin:18px auto;padding:0 16px}
+ nav button{border:0;padding:9px 16px;margin-right:4px;border-radius:6px 6px 0 0;background:#ddd;cursor:pointer}
+ nav button.on{background:#fff;font-weight:600}
+ section{background:#fff;padding:16px;border-radius:0 8px 8px 8px;box-shadow:0 1px 3px #0002}
+ form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:12px}
+ label{font-size:12px;display:flex;flex-direction:column;gap:3px}
+ input,select{padding:7px;border:1px solid #bbb;border-radius:5px;font-size:14px}
+ .acc{grid-column:1/-1;display:flex;gap:8px}
+ .btn{padding:8px 14px;border:0;border-radius:5px;cursor:pointer;background:#c8102e;color:#fff}.btn.g{background:#777}.btn.s{padding:4px 9px;font-size:12px}
+ #msg{margin:10px 0;padding:9px;border-radius:5px;display:none}.ok{background:#e3f6e3;color:#155}.err{background:#fde3e3;color:#900}
+ .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:12px 0}.card{background:#fafafa;border-left:4px solid #c8102e;padding:12px;border-radius:6px}.card b{display:block;font-size:26px}.venc{color:#c8102e;font-weight:600}
+ .tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}
+ th,td{border-bottom:1px solid #e3e3e3;padding:6px 8px;text-align:left;white-space:nowrap}th{background:#fafafa}
+ .nota{font-size:12px;color:#555;margin:6px 0 10px;line-height:1.45}h3{margin:26px 0 6px;border-bottom:2px solid #eee;padding-bottom:4px}h4{margin:12px 0 6px;font-size:14px}
+ .paneles{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-bottom:12px}.panel{border:1px solid #e3e3e3;border-radius:6px;padding:8px;background:#fff}.ptit{font-size:13px;font-weight:600;margin-bottom:4px}.ptit small{font-weight:400;color:#666}
+ .pt{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}.graf{position:relative;width:100%}
+ .dos{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:18px;align-items:start}
+ .filtros{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0}.filtros label{min-width:150px}
+ .chip{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;white-space:nowrap}.cards .card .chip{margin-top:4px}
+ details{font-size:12px;margin-top:6px}summary{cursor:pointer;color:#555}
+</style></head><body>
+<header><img src="logo.png" alt="CiclOil"><small>Sistema inteligente de gestión y predicción del cambio de aceite vehicular</small></header>
+<main><nav id="tabs"></nav>
+<section id="inicio" style="display:none"></section>
+<section id="dashboard" style="display:none"></section>
+<section id="crud"><h2 id="titulo"></h2><div id="msg"></div><form id="f"></form>
+<input id="q" placeholder="Buscar en esta tabla..." style="margin-bottom:8px;width:280px"><div id="info"></div><div class="tw"><table id="tb"></table></div></section></main>
+<script src="vendor/chart.umd.js"></script>
+<script src="dashboard.js"></script>
+<script>
+const NOMBRES={usuarios:'Usuarios',vehiculos:'Vehículos',cambios_aceite:'Cambios de aceite',registros_uso:'Registros de uso'};
+let meta,tabla,editId=null,opciones={};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function aviso(t,ok){const m=$('#msg');m.textContent=t;m.className=ok?'ok':'err';m.style.display='block';setTimeout(()=>m.style.display='none',5000)}
+async function api(url,opt){const r=await fetch(url,opt);const j=await r.json();if(!r.ok)throw new Error(j.error);return j}
+async function init(){meta=await api('/api/meta');
+ $('#tabs').innerHTML='<button data-t="_inicio">Inicio</button>'+Object.keys(meta).map(t=>`<button data-t="${t}">${NOMBRES[t]}</button>`).join('')+'<button data-t="_dashboard">Dashboard de minería</button>';
+ $('#tabs').onclick=e=>e.target.dataset.t&&abrir(e.target.dataset.t);abrir('_inicio')}
+async function abrir(t){tabla=t;editId=null;$('#q').value='';
+ $('#inicio').style.display=t==='_inicio'?'block':'none';$('#dashboard').style.display=t==='_dashboard'?'block':'none';$('#crud').style.display=(t==='_inicio'||t==='_dashboard')?'none':'block';
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+ if(t==='_inicio')return inicio();if(t==='_dashboard')return dashboard();$('#titulo').textContent=NOMBRES[t];
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+ for(const c of meta[t].campos)if(c.fk)opciones[c.fk]=await api('/api/opciones/'+c.fk);
+ form();listar()}
+function form(){const campos=meta[tabla].campos.map(c=>{let i;const r=c.req?'required':'';
+  if(c.t==='fk')i=`<select name="${c.n}" ${r}><option value="">Seleccione...</option>${opciones[c.fk].map(o=>`<option value="${o.id}">${esc(o.texto)} (#${o.id})</option>`).join('')}</select>${NOMBRES[c.fk]?`<a href="#" style="font-size:11px" onclick="abrir('${c.fk}');return false">+ Agregar en ${NOMBRES[c.fk]}</a>`:''}`;
+  else if(c.t==='enum')i=`<select name="${c.n}" ${r}><option value="">Seleccione...</option>${c.op.map(o=>`<option>${o}</option>`).join('')}</select>`;
+  else{const tp={number:'number',date:'date',email:'email'}[c.t]||'text';
+   i=`<input name="${c.n}" type="${tp}" ${r} ${c.min!==undefined?(tp==='number'?`min="${c.min}"`:`minlength="${c.min}"`):''} ${c.max!==undefined&&tp==='number'?`max="${c.max}"`:''} ${c.max&&tp!=='number'?`maxlength="${c.max}"`:''} ${c.pattern?`pattern="${c.pattern}" title="${c.ayuda}" placeholder="${c.ayuda}"`:''} ${c.step?`step="${c.step}"`:''} ${tp==='date'?`max="${new Date().toISOString().slice(0,10)}"`:''}>`}
+  return `<label>${c.n}${c.req?' *':''}${i}</label>`}).join('');
+ $('#f').innerHTML=campos+`<div class="acc"><button class="btn">${editId?'Actualizar':'Guardar'}</button><button type="button" class="btn g" id="cx">Limpiar</button></div>`;
+ $('#cx').onclick=()=>{editId=null;form()}}
+$('#f').onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));
+ try{await api(`/api/${tabla}${editId?'/'+editId:''}`,{method:editId?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+  aviso(editId?'Registro actualizado':'Registro guardado',1);editId=null;form();listar()}catch(x){aviso(x.message)}};
+async function listar(){const {total,rows}=await api('/api/'+tabla+'?q='+encodeURIComponent($('#q').value));
+ $('#info').innerHTML=`<p><b>${total}</b> registros en total (mostrando los ${rows.length} más recientes)</p>`;
+ const cols=rows[0]?Object.keys(rows[0]):[];
+ $('#tb').innerHTML=`<tr>${cols.map(c=>`<th>${c}</th>`).join('')}<th></th></tr>`+rows.map(r=>`<tr>${cols.map(c=>`<td>${esc(r[c])}</td>`).join('')}<td><button class="btn s" data-e="${r[meta[tabla].pk]}">Editar</button> <button class="btn s g" data-d="${r[meta[tabla].pk]}">Eliminar</button></td></tr>`).join('');
+ $('#tb').onclick=async e=>{const b=e.target;
+  if(b.dataset.d&&confirm('¿Eliminar el registro #'+b.dataset.d+'?')){try{await api(`/api/${tabla}/${b.dataset.d}`,{method:'DELETE'});aviso('Registro eliminado',1);listar()}catch(x){aviso(x.message)}}
+  if(b.dataset.e){editId=b.dataset.e;form();const r=rows.find(x=>x[meta[tabla].pk]==editId);
+   for(const c of meta[tabla].campos){const el=$(`[name="${c.n}"]`);if(el)el.value=r[c.n]??''}window.scrollTo(0,0)}}}
+let tq;$('#q').oninput=()=>{clearTimeout(tq);tq=setTimeout(listar,300)};
+async function inicio(){const r=await api('/api/resumen'),t=r.totales;
+ $('#inicio').innerHTML=`<h2>Resumen del sistema</h2><div class="cards">${Object.keys(t).map(k=>`<div class="card"><b>${t[k]}</b>${k.replace('_',' ')}</div>`).join('')}</div>
+ <p>Vehículos por tipo de uso: ${r.uso.map(u=>`<b>${u.tipo_uso}</b>: ${u.n}`).join(' · ')}</p>
+ <h3>Próximos cambios de aceite estimados</h3><p style="font-size:12px">Estimación = último cambio + promedio de días entre cambios del vehículo. Negativo = ya vencido.</p>
+ <div class="tw"><table><tr><th>Placa</th><th>Vehículo</th><th>Uso</th><th>Último cambio</th><th>Prom. días</th><th>Próximo cambio</th><th>Días restantes</th></tr>
+ ${r.proximos.map(p=>`<tr><td>${esc(p.placa)}</td><td>${esc(p.marca)} ${esc(p.modelo)}</td><td>${p.tipo_uso}</td><td>${p.ultimo}</td><td>${p.prom_dias}</td><td>${p.proximo}</td><td class="${p.dias_restantes<0?'venc':''}">${p.dias_restantes}</td></tr>`).join('')}</table></div>`}
+init();
+</script></body></html>
